@@ -59,4 +59,20 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-apply(from = "hexcast-release.gradle.kts")
+
+// HexCast release settings: the build server sets the version, and CI signs the APK.
+android {
+    defaultConfig {
+        versionName = (findProperty("hexVersion") as String?) ?: "0.4.0"
+        versionCode = ((findProperty("hexCode") as String?) ?: "4").toInt()
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = null
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
