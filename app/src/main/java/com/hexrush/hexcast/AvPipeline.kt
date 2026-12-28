@@ -13,6 +13,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
 import java.io.FileDescriptor
+import com.hexrush.hexcast.voice.FriendsBus
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -269,6 +270,11 @@ class AudioMixer(
             out[2 * i + 1] = clamp(r)
         }
 
+        // Friends from the voice chat (if you are in a room).
+        val friendsGain =
+            if (CaptureState.friendsMuted) 0f else CaptureState.friendsVolume
+        val friendsPeak = FriendsBus.mixInto(out, FRAMES, friendsGain)
+
         mixMusic(out)
 
         levelTick++
@@ -277,6 +283,8 @@ class AudioMixer(
                 max(gamePeak / 32768f, CaptureState.gameLevel * 0.6f)
             CaptureState.micLevel =
                 max(micPeak / 32768f, CaptureState.micLevel * 0.6f)
+            CaptureState.friendsLevel =
+                max(friendsPeak, CaptureState.friendsLevel * 0.6f)
         }
         return true
     }

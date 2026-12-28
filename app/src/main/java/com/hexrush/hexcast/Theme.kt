@@ -544,6 +544,17 @@ fun NavIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            "Voice" -> {
+                val xs = floatArrayOf(0.18f, 0.34f, 0.50f, 0.66f, 0.82f)
+                val hs = floatArrayOf(0.20f, 0.46f, 0.70f, 0.46f, 0.20f)
+                for (i in 0 until 5) {
+                    drawLine(
+                        tint, Offset(w * xs[i], h * (0.5f - hs[i] / 2f)),
+                        Offset(w * xs[i], h * (0.5f + hs[i] / 2f)),
+                        strokeWidth = sw * 1.2f, cap = StrokeCap.Round
+                    )
+                }
+            }
             "Settings" -> {
                 val c = Offset(w / 2f, h / 2f)
                 drawCircle(tint, w * 0.17f, c, style = st)
@@ -579,7 +590,7 @@ fun NavIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun HexNavBar(current: String, onSelect: (String) -> Unit) {
-    val items = listOf("Home", "Schedule", "Studio", "Settings")
+    val items = listOf("Home", "Schedule", "Studio", "Voice", "Settings")
     Surface(color = HxPanel, modifier = Modifier.fillMaxWidth()) {
         Column {
             Box(

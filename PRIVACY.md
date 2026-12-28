@@ -3,7 +3,7 @@
 *Last updated: 2026-12-27*
 
 HexCast is an Android app that streams your phone screen to services you choose (YouTube, Twitch, Kick).
-It has no server and no account of its own. **The developer never receives your data.**
+It has no account of its own. **The developer never receives your Google, Twitch or Kick data, your screen or your stream.** The optional Voice chat feature uses a small coordination server (see "Voice chat" below).
 
 ## What the app accesses
 
@@ -17,6 +17,16 @@ It has no server and no account of its own. **The developer never receives your 
   stream is running. They are sent only to the stream address you chose.
 - **Overlay, notification and Bluetooth permissions** only to show the control bubble, the "stream is running"
   notice and to use a Bluetooth microphone.
+
+## Voice chat (optional)
+
+Only if you join a voice room in the Voice tab:
+
+- Your microphone sound goes **directly to the other people in the room** (peer to peer) and is encrypted by WebRTC.
+  If a direct connection is not possible it passes through a relay server (Metered) that only forwards encrypted data.
+- A small server run by the developer (on Cloudflare) receives the room code, your display name and your IP address,
+  only to connect people to each other. It does not record or store sound, and keeps no accounts, logs or room history.
+- Your display name is saved on your phone. Nothing from voice chat is used for ads or analytics.
 
 ## Where data is kept
 

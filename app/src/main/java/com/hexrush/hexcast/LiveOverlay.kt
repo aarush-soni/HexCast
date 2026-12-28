@@ -59,6 +59,8 @@ class LiveOverlay(private val context: Context) {
     private var opacitySeek: SeekBar? = null
     private var gameMute: TextView? = null
     private var micMute: TextView? = null
+    private var friendsSeek: SeekBar? = null
+    private var friendsMute: TextView? = null
     private var saverButton: TextView? = null
     private var saverButton2: TextView? = null
     private var saverStatus: TextView? = null
@@ -324,6 +326,13 @@ class LiveOverlay(private val context: Context) {
         }
         val mSeek = seek(200) { CaptureState.micVolume = it / 100f }
         audio.addView(row("MIC", mSeek, mMute))
+        val fMute = pill("MUTE").apply {
+            setOnClickListener {
+                CaptureState.friendsMuted = !CaptureState.friendsMuted
+            }
+        }
+        val fSeek = seek(200) { CaptureState.friendsVolume = it / 100f }
+        audio.addView(row("FRIENDS", fSeek, fMute))
         val muMute = pill("MUTE").apply {
             setOnClickListener {
                 CaptureState.musicMuted = !CaptureState.musicMuted
@@ -552,6 +561,8 @@ class LiveOverlay(private val context: Context) {
         opacitySeek = oSeek
         gameMute = gMute
         micMute = mMute
+        friendsSeek = fSeek
+        friendsMute = fMute
         saverButton = sBtn
         saverButton2 = sBtn2
         saverStatus = sStatus
@@ -649,6 +660,7 @@ class LiveOverlay(private val context: Context) {
 
         gameMute?.text = if (CaptureState.gameMuted) "MUTED" else "MUTE"
         micMute?.text = if (CaptureState.micMuted) "MUTED" else "MUTE"
+        friendsMute?.text = if (CaptureState.friendsMuted) "MUTED" else "MUTE"
         musicMute?.text = if (CaptureState.musicMuted) "MUTED" else "MUTE"
 
         val mode = CaptureState.saverMode
@@ -674,6 +686,7 @@ class LiveOverlay(private val context: Context) {
         if (!seeking) {
             gameSeek?.progress = (CaptureState.gameVolume * 100).toInt()
             micSeek?.progress = (CaptureState.micVolume * 100).toInt()
+            friendsSeek?.progress = (CaptureState.friendsVolume * 100).toInt()
             musicSeek?.progress = (CaptureState.musicVolume * 100).toInt()
         }
 

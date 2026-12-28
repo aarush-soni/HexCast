@@ -24,7 +24,7 @@ Open **Settings > How to use HexCast** in the app for a step-by-step guide.
 
 ## Privacy and security
 
-- No account, no server, no analytics. See [PRIVACY.md](PRIVACY.md).
+- No account and no analytics. Optional voice chat uses a tiny coordination server. See [PRIVACY.md](PRIVACY.md).
 - Sign-ins and stream keys are stored encrypted on your phone (Android Keystore).
 - The source code contains no secrets. YouTube sign-in uses Google's own sign-in, Twitch uses a public
   client id, and Kick credentials are never built in.

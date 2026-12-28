@@ -137,6 +137,7 @@ fun HexCastApp(
                                 youtubeAuthManager, streamPrefs,
                                 onNavigate = { currentScreen = it }
                             )
+                            "Voice" -> VoiceScreen()
                             "Guide" -> HowToScreen(
                                 onBack = { currentScreen = "Home" }
                             )
@@ -1564,6 +1565,23 @@ fun StudioScreen(
                 muted = CaptureState.micMuted,
                 onMuted = { CaptureState.micMuted = it },
                 level = CaptureState.micLevel
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            AudioChannelRow(
+                label = "Friends (voice chat)",
+                volume = CaptureState.friendsVolume,
+                onVolume = { CaptureState.friendsVolume = it },
+                muted = CaptureState.friendsMuted,
+                onMuted = { CaptureState.friendsMuted = it },
+                level = CaptureState.friendsLevel
+            )
+            Text(
+                "Your friends' voices from the Voice tab. They only " +
+                    "appear here while you are in a voice room.",
+                color = Muted,
+                fontSize = 11.sp
             )
         }
 

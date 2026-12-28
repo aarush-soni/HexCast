@@ -83,6 +83,21 @@ private val topics = listOf(
         )
     ),
     Topic(
+        "Voice chat with friends",
+        listOf(
+            "Open the Voice tab. Tap CREATE ROOM and send the code to " +
+                "your friends. They can join from the Voice tab in " +
+                "HexCast or from the free HexVoice app.",
+            "Your friends' voices also go into your stream. You set how " +
+                "loud they are for viewers in Studio > Audio mixer, on " +
+                "the \"Friends\" slider, or from the bubble while live.",
+            "Use headphones. Without them your friends come out of the " +
+                "speaker and your microphone sends them back as an echo.",
+            "Push to talk: friends hear you only while you hold the " +
+                "button. Your stream microphone is not affected."
+        )
+    ),
+    Topic(
         "Screensavers and music",
         listOf(
             "A screensaver is a cover picture shown on the stream, for " +

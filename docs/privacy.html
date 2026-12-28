@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HexCast privacy policy</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:0 auto;padding:20px 16px;line-height:1.55;color:#eee;background:#0b0b10}a{color:#ff5a7a}code{background:#1c1c25;padding:1px 5px;border-radius:4px}h1,h2{color:#fff}</style></head><body><h1>HexCast privacy policy</h1>
 <p><i>Last updated: 2026-12-27</i></p>
 <p>HexCast is an Android app that streams your phone screen to services you choose (YouTube, Twitch, Kick).</p>
-<p>It has no server and no account of its own. <b>The developer never receives your data.</b></p>
+<p>It has no account of its own. <b>The developer never receives your Google, Twitch or Kick data, your screen or your stream.</b> The optional Voice chat feature uses a small coordination server (see <p>It has no server and no account of its own. <b>The developer never receives your data.</b></p>quot;Voice chat<p>It has no server and no account of its own. <b>The developer never receives your data.</b></p>quot; below).</p>
 <h2>What the app accesses</h2>
 <ul>
 <li><b>Your YouTube account</b> (only if you connect it) through Google sign-in, using the scope</li>
@@ -21,6 +21,13 @@
 <li><b>Overlay, notification and Bluetooth permissions</b> only to show the control bubble, the &quot;stream is running&quot;</li>
 </ul>
 <p>  notice and to use a Bluetooth microphone.</p>
+<h2>Voice chat (optional)</h2>
+<p>Only if you join a voice room in the Voice tab:</p>
+<ul>
+<li>Your microphone sound goes <b>directly to the other people in the room</b> (peer to peer) and is encrypted by WebRTC. If a direct connection is not possible it passes through a relay server (Metered) that only forwards encrypted data.</li>
+<li>A small server run by the developer (on Cloudflare) receives the room code, your display name and your IP address, only to connect people to each other. It does not record or store sound, and keeps no accounts, logs or room history.</li>
+<li>Your display name is saved on your phone. Nothing from voice chat is used for ads or analytics.</li>
+</ul>
 <h2>Where data is kept</h2>
 <p>Sign-in tokens, stream keys and secrets are stored <b>on your phone only</b>, encrypted with a key held in the</p>
 <p>Android Keystore. Settings, pictures and music you add stay in the app&#x27;s private storage.</p>

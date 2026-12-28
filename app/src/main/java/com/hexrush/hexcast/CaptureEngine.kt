@@ -51,6 +51,10 @@ object CaptureState {
     var gameMuted by mutableStateOf(false)
     var micMuted by mutableStateOf(false)
 
+    // Friends from the voice chat, as one channel in the stream mix.
+    var friendsVolume by mutableStateOf(1.0f)
+    var friendsMuted by mutableStateOf(false)
+
     // Screensaver music (plays only while a screensaver is showing).
     var musicVolume by mutableStateOf(0.6f)
     var musicMuted by mutableStateOf(false)
@@ -71,6 +75,7 @@ object CaptureState {
     var saverMode by mutableStateOf("none")
     private var savedGameMute = false
     private var savedMicMute = false
+    private var savedFriendsMute = false
 
     val screensaver: Boolean get() = saverMode != "none"
 
@@ -81,11 +86,14 @@ object CaptureState {
         if (!wasOn && on) {
             savedGameMute = gameMuted
             savedMicMute = micMuted
+            savedFriendsMute = friendsMuted
             gameMuted = true
             micMuted = true
+            friendsMuted = true
         } else if (wasOn && !on) {
             gameMuted = savedGameMute
             micMuted = savedMicMute
+            friendsMuted = savedFriendsMute
         }
         saverMode = mode
     }
@@ -93,6 +101,7 @@ object CaptureState {
     // Meters, 0..1
     var gameLevel by mutableStateOf(0f)
     var micLevel by mutableStateOf(0f)
+    var friendsLevel by mutableStateOf(0f)
 }
 
 // A small test overlay: a draggable handle plus a panel that lets touches
