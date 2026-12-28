@@ -1,3 +1,3 @@
-## HexCast 0.5.0
+## HexCast 0.5.1
 
-- Voice chat with friends
+- Fix: leaving a voice room no longer closes the app

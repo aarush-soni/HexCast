@@ -73,16 +73,53 @@ class VoiceClient(private val app: Context) {
     @Volatile
     private var closed = false
 
+    // All work goes through here. After the room is left the worker thread is
+    // shut down, and late callbacks from WebRTC or the socket must be ignored,
+    // not crash the app. Errors inside a task are also contained.
+    private fun post(block: () -> Unit) {
+        if (exec.isShutdown) return
+        try {
+            exec.execute {
+                try {
+                    block()
+                } catch (e: Throwable) {
+                }
+            }
+        } catch (e: Throwable) {
+        }
+    }
+
+    private fun later(delayMs: Long, block: () -> Unit) {
+        if (exec.isShutdown) return
+        try {
+            exec.schedule({
+                try {
+                    block()
+                } catch (e: Throwable) {
+                }
+            }, delayMs, TimeUnit.MILLISECONDS)
+        } catch (e: Throwable) {
+        }
+    }
+
     // ---------- public ----------
 
     fun start(room: String, name: String) {
         this.room = room
         this.name = name
-        exec.execute {
+        post {
             try {
                 createMedia()
                 connect()
-                exec.scheduleWithFixedDelay({ pollLevels() }, 1, 1, TimeUnit.SECONDS)
+                try {
+                    exec.scheduleWithFixedDelay({
+                        try {
+                            pollLevels()
+                        } catch (e: Throwable) {
+                        }
+                    }, 1, 1, TimeUnit.SECONDS)
+                } catch (e: Throwable) {
+                }
             } catch (e: Throwable) {
                 fail("Could not start voice: ${e.message}")
             }
@@ -90,7 +127,7 @@ class VoiceClient(private val app: Context) {
     }
 
     fun setMuted(muted: Boolean) {
-        exec.execute {
+        post {
             local?.setEnabled(!muted)
             send(JSONObject().put("t", "mute").put("muted", muted))
             main.post { VoiceState.myMuted = muted }
@@ -98,8 +135,8 @@ class VoiceClient(private val app: Context) {
     }
 
     fun setVolume(id: String, v: Float) {
-        exec.execute {
-            val p = peers[id] ?: return@execute
+        post {
+            val p = peers[id] ?: return@post
             p.volume = v.toDouble()
             p.remote?.setVolume(p.volume)
             publish()
@@ -109,7 +146,7 @@ class VoiceClient(private val app: Context) {
     fun stop() {
         closed = true
         FriendsBus.clear()
-        exec.execute {
+        post {
             try {
                 ws?.close(1000, "bye")
             } catch (e: Exception) {
@@ -190,15 +227,15 @@ class VoiceClient(private val app: Context) {
             Request.Builder().url(url).build(),
             object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    exec.execute { if (webSocket === ws) handle(text) }
+                    post { if (webSocket === ws) handle(text) }
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    exec.execute { if (webSocket === ws) lost(code, reason) }
+                    post { if (webSocket === ws) lost(code, reason) }
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, r: Response?) {
-                    exec.execute {
+                    post {
                         if (webSocket === ws) lost(r?.code ?: 0, t.message ?: "")
                     }
                 }
@@ -224,7 +261,7 @@ class VoiceClient(private val app: Context) {
             return
         }
         setStatus("Reconnecting...")
-        exec.schedule({ connect() }, minOf(2000L * attempt, 10000L), TimeUnit.MILLISECONDS)
+        later(minOf(2000L * attempt, 10000L)) { connect() }
     }
 
     private fun fail(msg: String) {
@@ -310,13 +347,13 @@ class VoiceClient(private val app: Context) {
                     .put("sdpMid", c.sdpMid)
                     .put("sdpMLineIndex", c.sdpMLineIndex)
                     .put("candidate", c.sdp)
-                exec.execute { sendSignal(id, JSONObject().put("candidate", cand)) }
+                post { sendSignal(id, JSONObject().put("candidate", cand)) }
             }
 
             override fun onAddTrack(r: RtpReceiver?, s: Array<out org.webrtc.MediaStream>?) {
                 val t = r?.track()
                 if (t is AudioTrack) {
-                    exec.execute {
+                    post {
                         p.remote = t
                         val sk = FriendsBus.sinkFor(id)
                         p.sink = sk
@@ -328,7 +365,7 @@ class VoiceClient(private val app: Context) {
             }
 
             override fun onConnectionChange(s: PeerConnection.PeerConnectionState?) {
-                exec.execute {
+                post {
                     p.state = when (s) {
                         PeerConnection.PeerConnectionState.CONNECTED -> "connected"
                         PeerConnection.PeerConnectionState.FAILED -> "failed"
@@ -370,7 +407,7 @@ class VoiceClient(private val app: Context) {
         pc.createOffer(object : SimpleSdp() {
             override fun onCreateSuccess(d: SessionDescription) {
                 pc.setLocalDescription(SimpleSdp(), d)
-                exec.execute {
+                post {
                     sendSignal(p.id, JSONObject().put("type", "offer").put("sdp", d.description))
                 }
             }
@@ -382,7 +419,7 @@ class VoiceClient(private val app: Context) {
         pc.createAnswer(object : SimpleSdp() {
             override fun onCreateSuccess(d: SessionDescription) {
                 pc.setLocalDescription(SimpleSdp(), d)
-                exec.execute {
+                post {
                     sendSignal(p.id, JSONObject().put("type", "answer").put("sdp", d.description))
                 }
             }
@@ -401,7 +438,7 @@ class VoiceClient(private val app: Context) {
             )
             pc.setRemoteDescription(object : SimpleSdp() {
                 override fun onSetSuccess() {
-                    exec.execute {
+                    post {
                         p.remoteSet = true
                         for (c in p.pendingIce) pc.addIceCandidate(c)
                         p.pendingIce.clear()
@@ -452,7 +489,7 @@ class VoiceClient(private val app: Context) {
                         if (s.type == "inbound-rtp") rem = lv
                         if (s.type == "media-source") loc = lv
                     }
-                    exec.execute {
+                    post {
                         p.level = rem
                         myLevel = loc
                         publish()
