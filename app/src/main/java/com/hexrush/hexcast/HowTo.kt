@@ -98,6 +98,19 @@ private val topics = listOf(
         )
     ),
     Topic(
+        "Before you go live",
+        listOf(
+            "The Studio tab starts with a quick check: battery, internet, " +
+                "floating bubble and microphone. Green is good, orange " +
+                "means take a look.",
+            "Streaming on mobile data uses a lot of data. Wi-Fi is better.",
+            "In Settings turn on \"Hide notifications from the stream\". " +
+                "HexCast then switches on Do Not Disturb while you are live, " +
+                "so private messages never show on your stream, and turns " +
+                "it back off when you end. Android asks you to allow this once."
+        )
+    ),
+    Topic(
         "Screensavers and music",
         listOf(
             "A screensaver is a cover picture shown on the stream, for " +

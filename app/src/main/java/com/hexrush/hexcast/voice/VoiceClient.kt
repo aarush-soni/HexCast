@@ -49,6 +49,8 @@ class VoiceClient(private val app: Context) {
         var level = 0.0
         var state = "connecting"
         var muted = false
+        var localMute = false
+        var color = 0
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -69,6 +71,7 @@ class VoiceClient(private val app: Context) {
     private var name = ""
     private var attempt = 0
     private var myLevel = 0.0
+    private var deaf = false
 
     @Volatile
     private var closed = false
@@ -126,6 +129,10 @@ class VoiceClient(private val app: Context) {
         }
     }
 
+    fun sendChat(text: String) {
+        post { send(JSONObject().put("t", "chat").put("text", text.take(300))) }
+    }
+
     fun setMuted(muted: Boolean) {
         post {
             local?.setEnabled(!muted)
@@ -138,8 +145,50 @@ class VoiceClient(private val app: Context) {
         post {
             val p = peers[id] ?: return@post
             p.volume = v.toDouble()
-            p.remote?.setVolume(p.volume)
+            applyVolume(p)
             publish()
+        }
+    }
+
+    private fun applyVolume(p: Peer) {
+        p.remote?.setVolume(if (deaf || p.localMute) 0.0 else p.volume)
+    }
+
+    // Silence one person for you only.
+    fun setLocalMute(id: String, mute: Boolean) {
+        post {
+            val p = peers[id] ?: return@post
+            p.localMute = mute
+            applyVolume(p)
+            publish()
+        }
+    }
+
+    // Stop hearing everyone (they can still hear you).
+    fun setDeafen(on: Boolean) {
+        post {
+            deaf = on
+            for (p in peers.values) applyVolume(p)
+            main.post { VoiceState.deafened = on }
+        }
+    }
+
+    // A short beep when someone joins or leaves.
+    private fun cue(joined: Boolean) {
+        main.post {
+            if (!VoiceState.sounds) return@post
+            try {
+                val tg = android.media.ToneGenerator(
+                    android.media.AudioManager.STREAM_VOICE_CALL, 70
+                )
+                tg.startTone(
+                    if (joined) android.media.ToneGenerator.TONE_PROP_ACK
+                    else android.media.ToneGenerator.TONE_PROP_NACK,
+                    160
+                )
+                main.postDelayed({ try { tg.release() } catch (e: Throwable) {} }, 500)
+            } catch (e: Throwable) {
+            }
         }
     }
 
@@ -182,7 +231,14 @@ class VoiceClient(private val app: Context) {
         adm.release()
         source = factory!!.createAudioSource(MediaConstraints())
         local = factory!!.createAudioTrack("hexvoice-mic", source)
-        local!!.setEnabled(!VoiceState.myMuted)
+        val startMuted = VoiceState.joinMuted || VoiceState.pttDefault
+        local!!.setEnabled(!(startMuted || VoiceState.myMuted))
+        if (startMuted) {
+            main.post {
+                VoiceState.myMuted = true
+                if (VoiceState.pttDefault) VoiceState.ptt = true
+            }
+        }
     }
 
     private fun fetchIce(): List<PeerConnection.IceServer> {
@@ -221,7 +277,7 @@ class VoiceClient(private val app: Context) {
         if (closed) return
         setStatus(if (attempt == 0) "Connecting..." else "Reconnecting...")
         ice = fetchIce()
-        val url = "wss://${ServerConfig.BASE}/ws?room=${enc(room)}&name=${enc(name)}"
+        val url = "wss://${ServerConfig.BASE}/ws?room=${enc(room)}&name=${enc(name)}&color=${VoiceState.myColor}"
         var sock: WebSocket? = null
         sock = http.newWebSocket(
             Request.Builder().url(url).build(),
@@ -297,23 +353,39 @@ class VoiceClient(private val app: Context) {
                     val o = arr.getJSONObject(i)
                     val id = o.getString("id")
                     if (id == myId) continue
-                    val p = addPeer(id, o.optString("name", "Player"))
+                    val p = addPeer(id, o.optString("name", "Player"), o.optInt("color", 0))
                     makeOffer(p)
                 }
                 setStatus("Connected")
+                if (VoiceState.myMuted) send(JSONObject().put("t", "mute").put("muted", true))
                 publish()
             }
             "join" -> {
-                addPeer(m.getString("id"), m.optString("name", "Player"))
+                addPeer(m.getString("id"), m.optString("name", "Player"), m.optInt("color", 0))
+                cue(true)
                 publish()
             }
             "leave" -> {
+                val known = peers.containsKey(m.getString("id"))
                 removePeer(m.getString("id"))
+                if (known) cue(false)
                 publish()
             }
             "mute" -> {
                 peers[m.getString("id")]?.muted = m.optBoolean("muted")
                 publish()
+            }
+            "chat" -> {
+                val mine = m.optString("from") == myId
+                val msg = ChatMsg(
+                    System.nanoTime(), m.optString("from"),
+                    m.optString("name", "Player"), m.optInt("color", 0),
+                    m.optString("text"), m.optLong("ts", System.currentTimeMillis()), mine
+                )
+                main.post {
+                    VoiceState.chat = (VoiceState.chat + msg).takeLast(200)
+                    if (!mine && !VoiceState.chatOpen) VoiceState.unread += 1
+                }
             }
             "signal" -> onSignal(m.getString("from"), m.getJSONObject("data"))
         }
@@ -323,9 +395,10 @@ class VoiceClient(private val app: Context) {
         send(JSONObject().put("t", "signal").put("to", to).put("data", data))
     }
 
-    private fun addPeer(id: String, name: String): Peer {
+    private fun addPeer(id: String, name: String, color: Int = 0): Peer {
         peers[id]?.let { return it }
         val p = Peer(id, name)
+        p.color = color
         val cfg = PeerConnection.RTCConfiguration(ice).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy =
@@ -359,7 +432,7 @@ class VoiceClient(private val app: Context) {
                         p.sink = sk
                         try { t.addSink(sk) } catch (e: Throwable) {}
                         t.setEnabled(true)
-                        t.setVolume(p.volume)
+                        applyVolume(p)
                     }
                 }
             }
@@ -465,7 +538,7 @@ class VoiceClient(private val app: Context) {
 
     private fun publish() {
         val list = peers.values.sortedBy { it.name.lowercase() }.map {
-            PeerInfo(it.id, it.name, it.volume.toFloat(), it.level > 0.03, it.state, it.muted)
+            PeerInfo(it.id, it.name, it.volume.toFloat(), it.level > 0.03, it.state, it.muted, it.localMute, it.color)
         }
         val mine = myLevel > 0.03 && !VoiceState.myMuted
         main.post {

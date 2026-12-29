@@ -18,7 +18,9 @@ class VoiceService : Service() {
     companion object {
         private const val CHANNEL = "hexcast_voice"
         private const val ACTION_LEAVE = "com.hexrush.hexcast.voice.LEAVE"
+        private const val ACTION_MUTE = "com.hexrush.hexcast.voice.MUTE"
         var client: VoiceClient? = null
+        private var startedAt = 0L
 
         fun join(c: Context, room: String, name: String) {
             VoiceState.error = null
@@ -42,6 +44,10 @@ class VoiceService : Service() {
             shutdown()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_MUTE) {
+            client?.setMuted(!VoiceState.myMuted)
+            return START_NOT_STICKY
+        }
         val room = intent?.getStringExtra("room") ?: return START_NOT_STICKY
         val name = intent.getStringExtra("name") ?: "Player"
         if (client != null) return START_NOT_STICKY
@@ -52,6 +58,7 @@ class VoiceService : Service() {
         } else {
             startForeground(7001, n)
         }
+        startedAt = System.currentTimeMillis()
         VoiceAudio.enter(this)
         VoiceState.reset()
         VoiceState.inRoom = true
@@ -74,11 +81,17 @@ class VoiceService : Service() {
             Intent(this, VoiceService::class.java).setAction(ACTION_LEAVE),
             PendingIntent.FLAG_IMMUTABLE
         )
+        val mute = PendingIntent.getService(
+            this, 2,
+            Intent(this, VoiceService::class.java).setAction(ACTION_MUTE),
+            PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle("HexCast voice chat")
             .setContentText("In room $room")
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Mute / Unmute", mute).build())
             .addAction(Notification.Action.Builder(null, "Leave", leave).build())
             .setOngoing(true)
             .build()
@@ -88,6 +101,12 @@ class VoiceService : Service() {
         client?.stop()
         client = null
         VoiceAudio.exit(this)
+        try {
+            val mins = (System.currentTimeMillis() - startedAt) / 60000L
+            val pr = getSharedPreferences("hexcast_voice", Context.MODE_PRIVATE)
+            pr.edit().putLong("minutes", pr.getLong("minutes", 0L) + mins).apply()
+        } catch (e: Throwable) {
+        }
         VoiceState.reset()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

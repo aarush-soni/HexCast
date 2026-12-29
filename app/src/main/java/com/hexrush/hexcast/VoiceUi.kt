@@ -13,6 +13,16 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import com.hexrush.hexcast.voice.ChatMsg
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,12 +91,31 @@ fun VoiceScreen() {
         ctx.getSharedPreferences("hexcast_voice", Context.MODE_PRIVATE)
     }
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
+    var color by remember { mutableStateOf(prefs.getInt("color", 0)) }
     var code by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<String?>(null) }
+    var recent by remember {
+        mutableStateOf(
+            (prefs.getString("recent", "") ?: "").split(",").filter { it.isNotBlank() }
+        )
+    }
+    LaunchedEffect(Unit) { VoiceState.sounds = prefs.getBoolean("sounds", true) }
+
+    fun saveRecent(list: List<String>) {
+        recent = list
+        prefs.edit().putString("recent", list.joinToString(",")).apply()
+    }
 
     fun start(room: String) {
         val n = name.trim().ifEmpty { "Player" }
-        prefs.edit().putString("name", n).apply()
+        VoiceState.myColor = color
+        VoiceState.joinMuted = prefs.getBoolean("join_muted", false)
+        VoiceState.pttDefault = prefs.getBoolean("ptt_default", false)
+        if (prefs.getBoolean("keep_recent", true)) {
+            saveRecent((listOf(room) + recent.filter { it != room }).take(8))
+        }
+        prefs.edit().putString("name", n)
+            .putInt("joined", prefs.getInt("joined", 0) + 1).apply()
         VoiceService.join(ctx, room, n)
     }
 
@@ -119,6 +148,11 @@ fun VoiceScreen() {
         }
     }
 
+    if (VoiceState.inRoom) {
+        VcRoomHost(color)
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -127,21 +161,57 @@ fun VoiceScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         PageTitle("Voice", "Talk to friends while you stream.")
-        if (VoiceState.inRoom) {
-            VcRoom()
-        } else {
-            VcHome(
-                name = name,
-                onName = { name = it.take(24) },
-                code = code,
-                onCode = {
-                    code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12)
-                },
-                onCreate = { join(vcNewCode()) },
-                onJoin = { join(code) }
-            )
-        }
+        VcHome(
+            name = name,
+            onName = {
+                name = it.take(24)
+                prefs.edit().putString("name", name).apply()
+            },
+            color = color,
+            onColor = {
+                color = it
+                prefs.edit().putInt("color", it).apply()
+            },
+            code = code,
+            onCode = {
+                code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12)
+            },
+            onCreate = { join(vcNewCode()) },
+            onJoin = { join(code) },
+            recent = recent,
+            onRecent = { join(it) },
+            onDeleteRecent = { r -> saveRecent(recent.filter { it != r }) },
+            onClearRecent = { saveRecent(emptyList()) },
+            prefs = prefs
+        )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun VcPrefSwitch(
+    prefs: android.content.SharedPreferences,
+    key: String,
+    default: Boolean,
+    title: String,
+    desc: String,
+    onChanged: (Boolean) -> Unit = {}
+) {
+    var on by remember { mutableStateOf(prefs.getBoolean(key, default)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(desc, color = HxMuted, fontSize = 12.sp)
+        }
+        Switch(
+            checked = on,
+            onCheckedChange = {
+                on = it
+                prefs.edit().putBoolean(key, it).apply()
+                onChanged(it)
+            },
+            colors = SwitchDefaults.colors(checkedTrackColor = HxCrimson)
+        )
     }
 }
 
@@ -149,19 +219,44 @@ fun VoiceScreen() {
 private fun VcHome(
     name: String,
     onName: (String) -> Unit,
+    color: Int,
+    onColor: (Int) -> Unit,
     code: String,
     onCode: (String) -> Unit,
     onCreate: () -> Unit,
-    onJoin: () -> Unit
+    onJoin: () -> Unit,
+    recent: List<String>,
+    onRecent: (String) -> Unit,
+    onDeleteRecent: (String) -> Unit,
+    onClearRecent: () -> Unit,
+    prefs: android.content.SharedPreferences
 ) {
     PanelCard {
-        SectionLabel("Your name")
+        SectionLabel("Your profile")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = name, onValueChange = onName, singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             placeholder = { Text("What should friends call you?") }
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (i in VcColors.indices) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(VcColors[i])
+                        .border(if (i == color) 3.dp else 0.dp, Color.White, CircleShape)
+                        .clickable { onColor(i) }
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Friends see your name and color. They are saved on this phone only.",
+            color = HxMuted, fontSize = 11.sp
         )
     }
     PanelCard {
@@ -197,6 +292,58 @@ private fun VcHome(
             shape = RoundedCornerShape(14.dp)
         ) { Text("JOIN", fontWeight = FontWeight.Bold) }
     }
+    if (recent.isNotEmpty()) {
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionLabel("Recent rooms") }
+                TextButton(onClick = onClearRecent) {
+                    Text("CLEAR ALL", color = HxCrimson, fontSize = 12.sp)
+                }
+            }
+            for (r in recent) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        r, fontWeight = FontWeight.Black, fontSize = 18.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = { onRecent(r) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) { Text("JOIN", fontSize = 12.sp) }
+                    TextButton(onClick = { onDeleteRecent(r) }) {
+                        Text("DELETE", color = HxCrimson, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+    PanelCard {
+        SectionLabel("Voice settings")
+        Spacer(Modifier.height(10.dp))
+        VcPrefSwitch(
+            prefs, "sounds", true, "Join and leave sounds",
+            "A short beep when a friend joins or leaves."
+        ) { VoiceState.sounds = it }
+        Spacer(Modifier.height(14.dp))
+        VcPrefSwitch(
+            prefs, "join_muted", false, "Join with mic off",
+            "You start muted for friends, so nobody hears you by accident."
+        )
+        Spacer(Modifier.height(14.dp))
+        VcPrefSwitch(
+            prefs, "ptt_default", false, "Push to talk by default",
+            "Friends hear you only while you hold the talk button."
+        )
+        Spacer(Modifier.height(14.dp))
+        VcPrefSwitch(
+            prefs, "keep_recent", true, "Remember recent rooms",
+            "Shows your last rooms here so you can rejoin fast."
+        ) { if (!it) onClearRecent() }
+    }
     val err = VoiceState.error
     if (err != null) Text(err, color = HxCrimson, fontSize = 13.sp)
     Text(
@@ -207,7 +354,151 @@ private fun VcHome(
 }
 
 @Composable
-private fun VcRoom() {
+private fun VcRoomHost(myColor: Int) {
+    var sub by remember { mutableStateOf(0) }
+    DisposableEffect(sub) {
+        VoiceState.chatOpen = sub == 1
+        if (sub == 1) VoiceState.unread = 0
+        onDispose { VoiceState.chatOpen = false }
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
+            PageTitle("Voice", "Talk to friends while you stream.")
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(HxPanel)
+                    .border(1.dp, HxLine, RoundedCornerShape(14.dp))
+            ) {
+                VcSubTab("VOICE", sub == 0, Modifier.weight(1f)) { sub = 0 }
+                VcSubTab(
+                    if (VoiceState.unread > 0) "CHAT (${VoiceState.unread})" else "CHAT",
+                    sub == 1, Modifier.weight(1f)
+                ) { sub = 1 }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (sub == 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                VcRoom(myColor)
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
+            VcChatPane()
+        }
+    }
+}
+
+@Composable
+private fun VcSubTab(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .padding(4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (on) HxCrimson else Color.Transparent)
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            color = if (on) Color.White else HxMuted
+        )
+    }
+}
+
+@Composable
+private fun VcChatPane() {
+    var text by remember { mutableStateOf("") }
+    val msgs = VoiceState.chat
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = true,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(msgs.asReversed(), key = { it.id }) { m -> VcBubble(m) }
+            if (msgs.isEmpty()) {
+                item {
+                    Text(
+                        "No messages yet. Chat is not saved. It disappears when you leave.",
+                        color = HxMuted, fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(300) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+                maxLines = 3,
+                placeholder = { Text("Message") }
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    val t = text.trim()
+                    if (t.isNotEmpty()) {
+                        VoiceService.client?.sendChat(t)
+                        text = ""
+                    }
+                },
+                enabled = text.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = HxCrimson),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.height(54.dp)
+            ) { Text("SEND", fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun VcBubble(m: ChatMsg) {
+    val time = remember(m.ts) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.ts))
+    }
+    val c = VcColors[m.color.coerceIn(0, VcColors.size - 1)]
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (m.mine) Color(0xFF5A1426) else HxPanel)
+                .border(1.dp, HxLine, RoundedCornerShape(16.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Row {
+                Text(
+                    if (m.mine) "You" else m.name,
+                    color = c, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(time, color = HxMuted, fontSize = 11.sp)
+            }
+            Text(m.text, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun VcRoom(myColor: Int) {
     val ctx = LocalContext.current
     PanelCard {
         SectionLabel("Room code")
@@ -256,10 +547,10 @@ private fun VcRoom() {
     PanelCard {
         SectionLabel("In the room")
         Spacer(Modifier.height(10.dp))
-        VcPerson("You", VoiceState.mySpeaking, VoiceState.myMuted, "", null)
+        VcPerson("You", VoiceState.mySpeaking, VoiceState.myMuted, "", null, myColor)
         for (p in VoiceState.peers) {
             Spacer(Modifier.height(12.dp))
-            VcPerson(p.name, p.speaking, p.muted, p.state, p)
+            VcPerson(p.name, p.speaking, p.muted, p.state, p, p.color)
         }
         if (VoiceState.peers.isEmpty()) {
             Spacer(Modifier.height(12.dp))
@@ -352,6 +643,21 @@ private fun VcRoom() {
             )
         }
     }
+    Button(
+        onClick = { VoiceService.client?.setDeafen(!VoiceState.deafened) },
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (VoiceState.deafened) HxCrimson else Color(0xFF26262F),
+            contentColor = Color.White
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Text(
+            if (VoiceState.deafened) "DEAFENED (TAP TO HEAR AGAIN)"
+            else "DEAFEN (STOP HEARING EVERYONE)",
+            fontWeight = FontWeight.Bold, fontSize = 13.sp
+        )
+    }
     Text(
         "MIC OFF mutes you for friends only. To mute yourself on the " +
             "stream use the Microphone switch in Studio.",
@@ -410,13 +716,14 @@ private fun VcPerson(
     speaking: Boolean,
     muted: Boolean,
     state: String,
-    peer: PeerInfo?
+    peer: PeerInfo?,
+    colorIdx: Int
 ) {
     val ring by animateColorAsState(
         if (speaking && !muted) HxGreen else Color.Transparent,
         tween(150), label = "ring"
     )
-    val c = VcColors[(name.hashCode() and 0x7fffffff) % VcColors.size]
+    val c = VcColors[colorIdx.coerceIn(0, VcColors.size - 1)]
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -451,7 +758,17 @@ private fun VcPerson(
                 }
             }
             if (peer != null) {
-                Text("${(peer.volume * 100).toInt()}%", color = HxMuted, fontSize = 12.sp)
+                Text(
+                    if (peer.localMuted) "muted for you" else "${(peer.volume * 100).toInt()}%",
+                    color = HxMuted, fontSize = 12.sp
+                )
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { VoiceService.client?.setLocalMute(peer.id, !peer.localMuted) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                ) { Text(if (peer.localMuted) "UNMUTE" else "MUTE", fontSize = 11.sp) }
             }
         }
         if (peer != null) {

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LiveGuard.restoreIfPending(this)
 
         val youtubeAuthManager = YouTubeAuthManager(this)
         val scheduler = StreamScheduler(this, youtubeAuthManager)
@@ -1329,6 +1330,7 @@ fun StudioScreen(
             }
         }
 
+        PreflightCard()
         DestinationSwitches(streamPrefs)
         OnStreamCard()
 
@@ -1680,6 +1682,8 @@ Button(
         }
 
         MultistreamCard(streamPrefs, title = "OTHER PLATFORMS (TWITCH, KICK)")
+
+        LiveGuardCard()
 
         PanelCard {
             SectionLabel("Help and updates")

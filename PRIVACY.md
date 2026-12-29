@@ -57,6 +57,18 @@ HexCast uses YouTube API Services. By using it you also agree to the
 - You can revoke HexCast's access to your Google account at any time at
   <https://security.google.com/settings/security/permissions>.
 
+## Text chat and profile (voice rooms)
+
+- Messages you send in a room chat go through the room server to the people in that room right now. They are **not stored**:
+  nothing is kept on the server, and the chat disappears on your phone when you leave.
+- Your username, avatar color, recent room codes and simple counters are saved **on your phone only**.
+- Your username and avatar color are shown to the other people in the room.
+
+## Do Not Disturb (optional)
+
+- If you turn on "Hide notifications from the stream", HexCast switches Do Not Disturb to alarms only while you stream and restores your old setting afterwards.
+  It does **not** read your notifications. It only changes that one setting, with your permission.
+
 ## Contact
 
 Questions: saarush899@gmail.com

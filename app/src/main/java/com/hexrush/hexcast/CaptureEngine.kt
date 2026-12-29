@@ -1006,6 +1006,7 @@ class CaptureService : Service() {
 
             if (streaming) LiveSession.captureStarted()
             if (streaming) StreamPrefs(this).markGoneLive()
+            if (streaming) LiveGuard.begin(this)
 
             // Twitch chat in the overlay, if Twitch is one of the targets.
             if (streaming) {
@@ -1066,6 +1067,7 @@ class CaptureService : Service() {
         handler.removeCallbacks(compositorWatchdog)
         handler.removeCallbacks(endRunnable)
         handler.removeCallbacks(statsRunnable)
+        LiveGuard.end(this)
 
         try {
             if (instance === this) instance = null

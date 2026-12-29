@@ -1,3 +1,3 @@
-## HexCast 0.5.1
+## HexCast 0.6.0
 
-- Fix: leaving a voice room no longer closes the app
+- Voice chat upgrades, hide notifications while live, pre-live check
