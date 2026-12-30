@@ -1,3 +1,3 @@
-## HexCast 0.6.1
+## HexCast 0.7.0
 
-- Voice chat upgrades, hide notifications while live, pre-live check
+- End the stream on one platform, keep going if one drops, per-platform health

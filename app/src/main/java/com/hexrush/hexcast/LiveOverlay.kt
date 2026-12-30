@@ -68,6 +68,9 @@ class LiveOverlay(private val context: Context) {
     private val osPills = ArrayList<TextView>()
     private var bitrateSeek: SeekBar? = null
     private var lastBitrateSent = 0
+    private var targetsBox: LinearLayout? = null
+    private var lastTargetsSig = ""
+    private var confirmTarget = -1
 
     private var shown = false
     private var locked = true
@@ -419,6 +422,12 @@ class LiveOverlay(private val context: Context) {
         }
         more.addView(osRow)
 
+        val tBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        targetsBox = tBox
+        more.addView(tBox)
+
         val bSeek = seek(75) { v ->
             val k = 500 + v * 100
             if (kotlin.math.abs(k - lastBitrateSent) >= 200) {
@@ -639,9 +648,87 @@ class LiveOverlay(private val context: Context) {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    // "LIVE ON": end the stream on one platform and keep the others going.
+    private fun renderTargets() {
+        val box = targetsBox ?: return
+        box.removeAllViews()
+        val ts = CaptureState.liveTargets
+        if (ts.size < 2) return
+        box.addView(
+            label("LIVE ON (tap END to leave one platform)", 10f, OvMuted)
+                .apply { setPadding(0, dp(8), 0, dp(2)) }
+        )
+        for (t in ts) {
+            val rowView = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            rowView.addView(
+                label(t.name, 12f, Color.WHITE),
+                LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            val sure = confirmTarget == t.id
+            val b = pill(if (sure) "SURE?" else "END").apply {
+                if (sure) paint(this, OvCrimson)
+                setOnClickListener {
+                    if (confirmTarget == t.id) {
+                        confirmTarget = -1
+                        CaptureService.endTarget(t.id)
+                    } else {
+                        confirmTarget = t.id
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                            .postDelayed({
+                                if (confirmTarget == t.id) {
+                                    confirmTarget = -1
+                                    lastTargetsSig = ""
+                                    refresh()
+                                }
+                            }, 3000)
+                    }
+                    lastTargetsSig = ""
+                    refresh()
+                }
+            }
+            rowView.addView(
+                b,
+                LinearLayout.LayoutParams(
+                    dp(64), LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            box.addView(rowView)
+        }
+    }
+
+    private fun batteryNote(): String {
+        return try {
+            val i = context.registerReceiver(
+                null,
+                android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+            )
+            val level = i?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = i?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val status = i?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            val pct = if (level >= 0 && scale > 0) level * 100 / scale else 100
+            if (pct <= 20 && !charging) "   🔋 $pct%" else ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
     private fun refresh() {
+        val sig = CaptureState.liveTargets
+            .joinToString("|") { it.id.toString() + it.name } + confirmTarget
+        if (sig != lastTargetsSig) {
+            lastTargetsSig = sig
+            renderTargets()
+        }
         header?.text = (if (CaptureState.live) "● LIVE" else "● REC") +
             (if (LiveChat.available) "   👁 ${LiveChat.viewers}" else "") +
+            batteryNote() +
             (if (LiveChat.available && LiveChat.staleSeconds > 30)
                 "   ⚠ chat ${LiveChat.staleSeconds}s"
             else if (LiveChat.available && LiveChat.status.isNotBlank())

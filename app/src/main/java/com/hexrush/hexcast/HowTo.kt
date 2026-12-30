@@ -98,6 +98,20 @@ private val topics = listOf(
         )
     ),
     Topic(
+        "Streaming to several platforms",
+        listOf(
+            "When you are live on two or more platforms (for example " +
+                "YouTube, Twitch and Kick), the Studio tab shows a \"Live on\" " +
+                "card. Tap END, then tap again to confirm, to leave one " +
+                "platform. The stream keeps going on the others.",
+            "The same buttons are in the bubble, under the More tab.",
+            "If one platform loses its connection, HexCast now keeps " +
+                "streaming on the rest and tells you which one dropped.",
+            "END STREAM still ends everything. Ending the last platform " +
+                "ends the whole stream."
+        )
+    ),
+    Topic(
         "Before you go live",
         listOf(
             "The Studio tab starts with a quick check: battery, internet, " +

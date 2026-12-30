@@ -1330,6 +1330,7 @@ fun StudioScreen(
             }
         }
 
+        LiveTargetsCard()
         PreflightCard()
         DestinationSwitches(streamPrefs)
         OnStreamCard()

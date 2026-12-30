@@ -97,7 +97,9 @@ fun rememberCaptureStarter(
                         first != null -> dests.drop(1)
                         req.url != null -> dests
                         else -> emptyList()
-                    }
+                    },
+                    first?.name
+                        ?: (if (LiveSession.busy) "YouTube" else "Main stream")
                 )
             } else {
                 CaptureState.message = "Capture permission was cancelled."

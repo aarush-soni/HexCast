@@ -330,13 +330,18 @@ class AvPipeline(
     private val videoBitrate: Int,
     private val outputFd: FileDescriptor?,
     private val audio: AudioMixer?,
-    private val rtmp: RtmpPublisher?,
+    @Volatile private var rtmp: RtmpPublisher?,
     // More places to send the same stream to (Twitch, Kick, ...).
     private val extras: List<RtmpPublisher> = emptyList()
 ) {
 
     lateinit var inputSurface: Surface
         private set
+
+    // When the main platform goes away, another one takes its place.
+    fun setPrimary(p: RtmpPublisher) {
+        rtmp = p
+    }
 
     private lateinit var videoCodec: MediaCodec
     private var audioCodec: MediaCodec? = null

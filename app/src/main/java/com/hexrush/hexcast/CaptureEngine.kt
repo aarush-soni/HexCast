@@ -39,7 +39,14 @@ import java.util.Locale
 import kotlin.math.abs
 
 // What the Studio screen shows and controls while capturing.
+// One place the stream is going to (YouTube, Twitch, Kick...).
+class LiveTarget(val id: Int, val name: String) {
+    var info by mutableStateOf("")
+}
+
 object CaptureState {
+    // Where the stream is going right now. Used to end one platform only.
+    var liveTargets by mutableStateOf<List<LiveTarget>>(emptyList())
     var recording by mutableStateOf(false)
     var live by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
@@ -292,6 +299,7 @@ class CaptureService : Service() {
         private const val EXTRA_DEST_NAMES = "dest_names"
         private const val EXTRA_DEST_URLS = "dest_urls"
         private const val EXTRA_DEST_KEYS = "dest_keys"
+        private const val EXTRA_STREAM_NAME = "stream_name"
         private const val CHANNEL_ID = "hexcast_capture"
         private const val NOTIFICATION_ID = 1001
 
@@ -328,7 +336,8 @@ class CaptureService : Service() {
             streamUrl: String?,
             streamKey: String?,
             saveCopy: Boolean,
-            extras: List<Destination> = emptyList()
+            extras: List<Destination> = emptyList(),
+            streamName: String = ""
         ) {
             val intent = Intent(context, CaptureService::class.java)
                 .setAction(ACTION_START)
@@ -342,6 +351,7 @@ class CaptureService : Service() {
                 .putExtra(EXTRA_AUDIO, audio)
                 .putExtra(EXTRA_STREAM_URL, streamUrl)
                 .putExtra(EXTRA_STREAM_KEY, streamKey)
+                .putExtra(EXTRA_STREAM_NAME, streamName)
                 .putExtra(EXTRA_SAVE_COPY, saveCopy)
                 .putExtra(
                     EXTRA_DEST_NAMES,
@@ -356,6 +366,11 @@ class CaptureService : Service() {
                     extras.map { it.key }.toTypedArray()
                 )
             context.startForegroundService(intent)
+        }
+
+        // End the stream on one platform only; the others keep going.
+        fun endTarget(id: Int) {
+            instance?.endTargetInternal(id)
         }
 
         fun stop(context: Context) {
@@ -377,6 +392,11 @@ class CaptureService : Service() {
     private val extraRtmp =
         java.util.concurrent.CopyOnWriteArrayList<RtmpPublisher>()
     private var extraNote = ""
+    private val targetOf =
+        java.util.concurrent.ConcurrentHashMap<RtmpPublisher, LiveTarget>()
+    private var nextTargetId = 1
+    private var youtubePub: RtmpPublisher? = null
+    private var ytEnded = false
     private var outputPfd: ParcelFileDescriptor? = null
     private var outputUri: Uri? = null
     private var outputFile: File? = null
@@ -425,8 +445,97 @@ class CaptureService : Service() {
                     r.droppedFrames()
                 )
             }
+            updateTargetInfo()
             handler.postDelayed(this, 2000)
         }
+    }
+
+    // ---- several platforms at once ----
+
+    private fun refreshTargets() {
+        val list = ArrayList<LiveTarget>()
+        rtmp?.let { p -> targetOf[p]?.let { list.add(it) } }
+        for (p in extraRtmp) targetOf[p]?.let { list.add(it) }
+        CaptureState.liveTargets = list
+    }
+
+    private fun updateTargetInfo() {
+        for ((p, t) in targetOf) {
+            val mb = p.sentBytes() / 1_000_000.0
+            t.info = String.format(
+                Locale.US, "%s  |  %.0f MB sent  |  dropped frames: %d",
+                if (p.isConnected()) "connected" else "reconnecting",
+                mb, p.droppedFrames()
+            )
+        }
+    }
+
+    // The main target goes away: the next one takes over its place.
+    private fun promoteNext(): Boolean {
+        val np = extraRtmp.firstOrNull() ?: return false
+        extraRtmp.remove(np)
+        rtmp = np
+        pipeline?.setPrimary(np)
+        return true
+    }
+
+    // A platform stopped by itself (lost connection, stream key problem...).
+    // If other platforms are still connected, the stream carries on there.
+    private fun onTargetDropped(p: RtmpPublisher, label: String, reason: String) {
+        if (!active) return
+        if (p !== rtmp && !extraRtmp.contains(p)) return
+        if (p === rtmp) {
+            if (extraRtmp.isEmpty()) {
+                finish("The stream stopped. $reason")
+                stopSelf()
+                return
+            }
+            promoteNext()
+        } else {
+            extraRtmp.remove(p)
+        }
+        targetOf.remove(p)
+        if (p === youtubePub) {
+            youtubePub = null
+            ytEnded = true
+            LiveSession.captureEnded()
+        }
+        StreamReport.append(this, "$label dropped: $reason")
+        refreshTargets()
+        val left = CaptureState.liveTargets.joinToString(", ") { it.name }
+        CaptureState.message =
+            "$label disconnected: $reason. Still live on $left."
+    }
+
+    // You ended one platform from the app or the bubble.
+    private fun endTargetInternal(id: Int) {
+        if (!active || !streaming) return
+        val all = CaptureState.liveTargets
+        val t = all.firstOrNull { it.id == id } ?: return
+        if (all.size <= 1) {
+            // It is the last one: that is the same as ending the stream.
+            requestStop()
+            return
+        }
+        val p = targetOf.entries.firstOrNull { it.value.id == id }?.key
+            ?: return
+        if (p === rtmp) {
+            if (!promoteNext()) return
+        } else {
+            extraRtmp.remove(p)
+        }
+        targetOf.remove(p)
+        val wasYouTube = p === youtubePub
+        if (wasYouTube) {
+            youtubePub = null
+            ytEnded = true
+        }
+        Thread { p.close() }.start()
+        StreamReport.append(this, "${t.name} ended by you")
+        refreshTargets()
+        val left = CaptureState.liveTargets.joinToString(", ") { it.name }
+        CaptureState.message = "Ended on ${t.name}. Still live on $left."
+        if (wasYouTube) LiveSession.captureEnded()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -738,6 +847,11 @@ class CaptureService : Service() {
         val destKeys =
             intent.getStringArrayExtra(EXTRA_DEST_KEYS) ?: emptyArray()
         extraNote = ""
+        targetOf.clear()
+        youtubePub = null
+        ytEnded = false
+        val primaryName = (intent.getStringExtra(EXTRA_STREAM_NAME) ?: "")
+            .ifBlank { "Main stream" }
 
         if (!streamUrl.isNullOrBlank()) {
             val publisher = try {
@@ -748,11 +862,14 @@ class CaptureService : Service() {
                 return
             }
             rtmp = publisher
+            targetOf[publisher] = LiveTarget(nextTargetId++, primaryName)
+            if (primaryName == "YouTube" && LiveSession.phase != "idle") {
+                youtubePub = publisher
+            }
             publisher.setListener(object : RtmpPublisher.Listener {
                 override fun onDisconnected(reason: String) {
                     handler.post {
-                        finish("The stream stopped. $reason")
-                        stopSelf()
+                        onTargetDropped(publisher, primaryName, reason)
                     }
                 }
             })
@@ -787,12 +904,7 @@ class CaptureService : Service() {
                                         "$label dropped after ${secs}s: $reason"
                                     )
                                     handler.post {
-                                        extraRtmp.remove(p)
-                                        if (active) {
-                                            CaptureState.message =
-                                                "$label disconnected: " +
-                                                    reason
-                                        }
+                                        onTargetDropped(p, label, reason)
                                     }
                                 }
                             })
@@ -800,6 +912,7 @@ class CaptureService : Service() {
                                 size.first, size.second, fps, bitrate / 1000
                             )
                             extraRtmp.add(p)
+                            targetOf[p] = LiveTarget(nextTargetId++, label)
                             report.append("$label: connected\n")
                         } catch (e: Exception) {
                             val why = e.localizedMessage
@@ -827,6 +940,7 @@ class CaptureService : Service() {
 
                     handler.post {
                         if (active) {
+                            refreshTargets()
                             beginCapture(
                                 resultCode, data, size, fps, bitrate,
                                 wantAudio, showOverlay, secure, saveCopy
@@ -1183,6 +1297,9 @@ class CaptureService : Service() {
 
         TwitchChat.stop()
         KickChat.stop()
-        if (wasStreaming) LiveSession.captureEnded()
+        CaptureState.liveTargets = emptyList()
+        targetOf.clear()
+        if (wasStreaming && !ytEnded) LiveSession.captureEnded()
+        ytEnded = false
     }
 }
