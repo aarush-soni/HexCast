@@ -69,6 +69,12 @@ HexCast uses YouTube API Services. By using it you also agree to the
 - If you turn on "Hide notifications from the stream", HexCast switches Do Not Disturb to alarms only while you stream and restores your old setting afterwards.
   It does **not** read your notifications. It only changes that one setting, with your permission.
 
+## Accessibility service (optional, experimental)
+
+- If you turn it on, HexCast runs an accessibility service **only** to draw its live bubble on top of games.
+  It does **not** read your screen, your taps, or anything you type, and it sends nothing anywhere.
+  You can turn it off any time in Android Accessibility settings.
+
 ## Contact
 
 Questions: saarush899@gmail.com

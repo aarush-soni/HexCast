@@ -83,6 +83,21 @@ private val topics = listOf(
         )
     ),
     Topic(
+        "Mic during game voice chat (experimental)",
+        listOf(
+            "Some games (BGMI, Free Fire) take over the microphone for their " +
+                "voice chat, and then your stream hears silence.",
+            "In Settings, open \"Mic during game voice chat\", allow restricted " +
+                "settings, then turn HexCast on in Accessibility. HexCast does " +
+                "not read your screen.",
+            "Test it: go live (or start a test), talk in the game's voice chat " +
+                "and watch the mic meter on the bubble. Also ask a teammate if " +
+                "they can hear you.",
+            "It may not work on every phone or game. Your teammates' voices " +
+                "from the game will probably not reach the stream."
+        )
+    ),
+    Topic(
         "Voice chat with friends",
         listOf(
             "Open the Voice tab. Tap CREATE ROOM and send the code to " +

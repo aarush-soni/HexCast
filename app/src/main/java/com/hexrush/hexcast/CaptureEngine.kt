@@ -1092,7 +1092,7 @@ class CaptureService : Service() {
             }
 
             if (showOverlay) {
-                val o = LiveOverlay(this)
+                val o = LiveOverlay(HexA11yService.instance ?: this)
                 overlay = o
                 o.show()
             }

@@ -33,6 +33,10 @@ private val OvDark = Color.parseColor("#2A2A33")
 // shows only its own controls. Drag the handle to move the panel.
 class LiveOverlay(private val context: Context) {
 
+    private val overlayType =
+        if (context is HexA11yService) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+
     private val wm =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = context.resources.displayMetrics.density
@@ -472,7 +476,7 @@ class LiveOverlay(private val context: Context) {
         val pp = WindowManager.LayoutParams(
             dp(230),
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType,
             baseFlags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -495,7 +499,7 @@ class LiveOverlay(private val context: Context) {
         val hp = WindowManager.LayoutParams(
             dp(40),
             dp(40),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType,
             baseFlags(),
             PixelFormat.TRANSLUCENT
         ).apply {

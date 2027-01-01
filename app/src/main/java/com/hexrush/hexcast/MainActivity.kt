@@ -1686,6 +1686,8 @@ Button(
 
         LiveGuardCard()
 
+        A11yMicCard()
+
         PanelCard {
             SectionLabel("Help and updates")
             Spacer(Modifier.height(10.dp))

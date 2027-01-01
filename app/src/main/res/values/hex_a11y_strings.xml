@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hex_a11y_desc">Experimental. Lets the HexCast bubble stay on top of games so the microphone may keep working in game voice chat. It does not read your screen or anything you type.</string>
+</resources>
